@@ -4,7 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0A1838">
-<title>Jackson’s Practice Bank</title>
+<title>Jackson Practice Money</title>
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Practice Money">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Graduate&family=Barlow:wght@400;600;700&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
@@ -66,6 +70,19 @@
   }
   .bank .sub { font-size: 1rem; opacity: .92; }
   .bank .sub strong { font-weight: 700; }
+
+  .bank .note {
+    position: relative; margin: 14px auto 0; max-width: 30ch;
+    font-size: .92rem; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.3);
+  }
+
+  /* This month / last month */
+  .months { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .months > div { background: var(--navy); border-radius: 14px; padding: 12px 14px; }
+  .m-name { color: var(--muted); font-weight: 600; font-size: .95rem; }
+  .m-count { font-family: "Graduate", Impact, sans-serif; font-size: 2rem; line-height: 1.1; margin-top: 2px; }
+  .m-count small { font-family: "Barlow", sans-serif; font-size: .95rem; font-weight: 600; color: var(--chalk); margin-left: 4px; }
+  .m-amt { color: var(--green); font-weight: 700; }
 
   /* Status */
   .status {
@@ -135,7 +152,7 @@
 <body>
 <main>
   <header>
-    <h1>Jackson’s Practice Bank</h1>
+    <h1>Jackson Practice Money</h1>
     <span class="num" aria-hidden="true">#2</span>
   </header>
 
@@ -143,6 +160,20 @@
     <div class="label">You’ve earned</div>
     <div class="money" id="money">$0</div>
     <div class="sub" id="sub">Loading…</div>
+    <div class="note">Practice money can be used for any baseball equipment.</div>
+  </section>
+
+  <section class="months" aria-label="Practices by month">
+    <div>
+      <div class="m-name" id="thisName">This month</div>
+      <div class="m-count"><span id="thisCount">0</span><small id="thisWord">practices</small></div>
+      <div class="m-amt" id="thisAmt">$0</div>
+    </div>
+    <div>
+      <div class="m-name" id="lastName">Last month</div>
+      <div class="m-count"><span id="lastCount">0</span><small id="lastWord">practices</small></div>
+      <div class="m-amt" id="lastAmt">$0</div>
+    </div>
   </section>
 
   <section class="status" id="status">
@@ -161,7 +192,6 @@
   </div>
 
   <h2>Practice log</h2>
-  <div class="month" id="month"></div>
   <ul class="ledger" id="ledger"></ul>
 
   <section class="admin-wrap">
@@ -193,7 +223,7 @@
 
       <div class="row" style="margin-top:16px; justify-content:space-between; align-items:center">
         <button class="linkish" id="forgetToken" type="button">Forget token on this device</button>
-        <button class="btn ghost" id="lockBtn" type="button">Lock</button>
+        <button class="btn ghost" id="lockBtn" type="button">Hide logging</button>
       </div>
     </div>
   </section>
@@ -325,11 +355,20 @@ function render() {
                 "It’s been a while. Go earn it.";
   }
 
-  // This month
-  const ym = todayStr().slice(0, 7);
-  const thisMonth = practices.filter(p => p.date.startsWith(ym)).length;
-  const monthName = new Date().toLocaleDateString("en-US", { month: "long" });
-  $("month").textContent = `${monthName}: ${thisMonth} practice${thisMonth === 1 ? "" : "s"}, ${money(thisMonth * CONFIG.rate)}`;
+  // This month and last month
+  const now = new Date();
+  const months = [
+    { key: "this", d: new Date(now.getFullYear(), now.getMonth(), 1) },
+    { key: "last", d: new Date(now.getFullYear(), now.getMonth() - 1, 1) }
+  ];
+  months.forEach(({ key, d }) => {
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const n = practices.filter(p => p.date.startsWith(ym)).length;
+    $(key + "Name").textContent = d.toLocaleDateString("en-US", { month: "long" });
+    $(key + "Count").textContent = n;
+    $(key + "Word").textContent = n === 1 ? "practice" : "practices";
+    $(key + "Amt").textContent = money(n * CONFIG.rate);
+  });
 
   // Ledger
   const ul = $("ledger");
@@ -347,15 +386,19 @@ function render() {
 /* ---------- Admin actions ---------- */
 function showMsg(el, text, ok) { el.textContent = text; el.className = "msg " + (ok ? "ok" : "err"); }
 
+function showAdmin() {
+  $("pin").value = ""; $("lockMsg").textContent = "";
+  $("lockForm").classList.add("hidden");
+  $("adminPanel").classList.remove("hidden");
+  document.body.classList.add("admin");
+  $("date").value = todayStr(); $("date").max = todayStr();
+  if (!getToken()) $("setup").classList.remove("hidden");
+}
+
 $("lockForm").addEventListener("submit", e => {
   e.preventDefault();
   if ($("pin").value === CONFIG.pin) {
-    $("pin").value = ""; $("lockMsg").textContent = "";
-    $("lockForm").classList.add("hidden");
-    $("adminPanel").classList.remove("hidden");
-    document.body.classList.add("admin");
-    $("date").value = todayStr(); $("date").max = todayStr();
-    if (!getToken()) $("setup").classList.remove("hidden");
+    showAdmin();
   } else {
     showMsg($("lockMsg"), "That code didn’t work.", false);
   }
@@ -405,7 +448,12 @@ async function removeEntry(entry) {
 }
 
 // Refresh the days counter if the page is left open past midnight or reopened
-document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) { load(); $("date").max = todayStr(); }
+});
+
+// A device that already has the token (your phone) skips the code and opens straight to logging.
+if (getToken()) showAdmin();
 load();
 </script>
 </body>
