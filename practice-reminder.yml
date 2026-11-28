@@ -1,0 +1,62 @@
+name: Practice reminder
+
+on:
+  schedule:
+    - cron: "0 1 * * *"   # 01:00 UTC = 7 PM Central (8 PM during daylight saving time)
+  workflow_dispatch:       # lets you run it by hand from the Actions tab
+    inputs:
+      test:
+        description: "Send a test notification no matter what"
+        type: boolean
+        default: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check days since last workout and notify
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          FORCE_TEST: ${{ inputs.test }}
+          PAGE_URL: https://sharksnationbaseball-ops.github.io/jackson-practice/
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          from datetime import date, datetime
+          from zoneinfo import ZoneInfo
+
+          topic = os.environ["NTFY_TOPIC"]
+          today = datetime.now(ZoneInfo("America/Chicago")).date()
+          entries = json.load(open("practices.json"))
+          workouts = [e for e in entries if e.get("type") != "adjustment"]
+
+          def send(title, msg, tags, priority="default"):
+              req = urllib.request.Request(
+                  f"https://ntfy.sh/{topic}", data=msg.encode(),
+                  headers={"Title": title, "Tags": tags, "Priority": priority,
+                           "Click": os.environ["PAGE_URL"]})
+              urllib.request.urlopen(req)
+              print("Sent:", title, "|", msg)
+
+          if os.environ.get("FORCE_TEST") == "true":
+              send("Practice Money test", "Notifications are working.", "baseball")
+              raise SystemExit
+
+          if not workouts:
+              print("No workouts logged yet, nothing to send."); raise SystemExit
+
+          last = max(date.fromisoformat(e["date"]) for e in workouts)
+          days = (today - last).days
+          print(f"Last workout {last}, {days} day(s) ago")
+
+          if days >= 5:
+              send("Practice Money", f"{days} days since Jackson's last workout. It's been a while. Go earn it.",
+                   "red_circle,baseball", "high")
+          elif days >= 2:
+              send("Practice Money", f"{days} days since Jackson's last workout. Time to get some work in.",
+                   "yellow_circle,baseball")
+          else:
+              print("On track, no notification.")
+          PY
