@@ -92,6 +92,13 @@
     border-radius: 999px; background: rgba(36,87,214,.45); color: var(--chalk);
   }
   .tag b { color: var(--green); margin-left: 3px; }
+  .amt.neg { color: var(--yellow) !important; }
+  .adjust { margin-top: 24px; padding-top: 16px; border-top: 1px solid rgba(154,168,199,.25); }
+  .adjust .hint { margin: 2px 0 10px; }
+  input[type=number] {
+    flex: 1; min-width: 0; padding: 12px 14px; border-radius: 12px;
+    border: 1px solid rgba(154,168,199,.35); background: var(--ink); color: var(--chalk);
+  }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .chip {
     padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(154,168,199,.45);
@@ -197,7 +204,7 @@
   </header>
 
   <section class="bank" aria-live="polite">
-    <div class="label">You’ve earned</div>
+    <div class="label">Practice money</div>
     <div class="money" id="money">$0</div>
     <div class="sub" id="sub">Loading…</div>
     <div class="note">Practice money can be used for any baseball equipment.</div>
@@ -268,6 +275,15 @@
       </div>
       <div class="msg" id="logMsg" role="status"></div>
 
+      <div class="adjust">
+        <div style="font-weight:600">Change the total</div>
+        <p class="hint">For money that’s been spent, or to fix a mistake. Logged practices stay in the log.</p>
+        <div class="row"><input type="number" id="newTotal" inputmode="decimal" min="0" step="0.01" placeholder="New total in dollars, e.g. 40" aria-label="New total"></div>
+        <div class="row" style="margin-top:8px"><input type="text" id="adjNote" maxlength="80" placeholder="Reason (optional), e.g. Batting gloves" aria-label="Reason"></div>
+        <button class="btn" id="setTotal" type="button" style="margin-top:10px; width:100%">Set new total</button>
+        <div class="msg" id="adjMsg" role="status"></div>
+      </div>
+
       <div class="setup hidden" id="setup">
         <p><strong>One-time setup on this device.</strong> Paste your GitHub token so this phone can save practices. It stays only on this device.</p>
         <div class="row">
@@ -317,7 +333,10 @@ function todayStr() {
 }
 function toDate(s) { const [y,m,d] = s.split("-").map(Number); return new Date(y, m-1, d); }
 function daysBetween(a, b) { return Math.round((toDate(b) - toDate(a)) / 86400000); }
-const money = n => "$" + n.toLocaleString("en-US");
+const money = n => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
+const signed = n => (n < 0 ? "−" : "+") + money(Math.abs(n));
+const isAdj = e => e.type === "adjustment";
+const totalOf = list => list.reduce((s, e) => s + (isAdj(e) ? Number(e.amount) || 0 : CONFIG.rate), 0);
 
 /* ---------- Load / save via GitHub ---------- */
 async function fetchRemote(useToken) {
@@ -387,25 +406,29 @@ function drawFace(kind) {
 
 function render() {
   practices.sort((a, b) => b.date.localeCompare(a.date) || (b.logged || "").localeCompare(a.logged || ""));
-  const total = practices.length * CONFIG.rate;
+  const P = practices.filter(e => !isAdj(e));          // workouts only
+  const A = practices.filter(isAdj);                   // manual total changes
+  const total = totalOf(practices);
+  const adjSum = totalOf(A);
 
   const m = $("money");
   m.textContent = money(total);
   if (lastShown !== null && total > lastShown) { m.classList.remove("pop"); void m.offsetWidth; m.classList.add("pop"); }
   lastShown = total;
 
-  $("sub").innerHTML = practices.length
-    ? `<strong>${practices.length}</strong> practice${practices.length === 1 ? "" : "s"} × ${money(CONFIG.rate)}`
-    : `Every practice adds ${money(CONFIG.rate)}`;
+  $("sub").innerHTML = P.length
+    ? `<strong>${P.length}</strong> practice${P.length === 1 ? "" : "s"} × ${money(CONFIG.rate)}` +
+      (A.length && adjSum ? `, ${signed(adjSum)} used or adjusted` : "")
+    : (A.length ? `Adjusted ${signed(adjSum)}` : `Every practice adds ${money(CONFIG.rate)}`);
 
   // Days since last workout
-  if (!practices.length) {
+  if (!P.length) {
     drawFace(null);
     $("days").textContent = "–";
     $("daysLabel").textContent = "No practices logged yet";
     $("nudge").textContent = "First one’s worth " + money(CONFIG.rate) + ".";
   } else {
-    const d = Math.max(0, daysBetween(practices[0].date, todayStr()));
+    const d = Math.max(0, daysBetween(P[0].date, todayStr()));
     drawFace(d <= 2 ? "happy" : d <= 4 ? "neutral" : "sad");
     $("days").textContent = d;
     $("daysLabel").textContent = d === 1 ? "day since last workout" : "days since last workout";
@@ -416,7 +439,7 @@ function render() {
                 "It’s been a while. Go earn it.";
   }
 
-  // This month and last month
+  // This month and last month (practices earned)
   const now = new Date();
   const months = [
     { key: "this", d: new Date(now.getFullYear(), now.getMonth(), 1) },
@@ -424,7 +447,7 @@ function render() {
   ];
   months.forEach(({ key, d }) => {
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const inMonth = practices.filter(p => p.date.startsWith(ym));
+    const inMonth = P.filter(p => p.date.startsWith(ym));
     const n = inMonth.length;
     const box = $(key + "Box");
     box.setAttribute("aria-expanded", openMonth === key ? "true" : "false");
@@ -447,15 +470,20 @@ function render() {
   });
   $("monthDetail").classList.toggle("hidden", !openMonth);
 
-  // Ledger
+  // Ledger: practices and total changes together, newest first
   const ul = $("ledger");
   ul.innerHTML = "";
   if (!practices.length) { ul.innerHTML = `<li class="empty">Logged practices show up here.</li>`; return; }
-  practices.forEach((p, i) => {
+  practices.forEach(e => {
     const li = document.createElement("li");
-    const label = longDate(p.date);
-    li.innerHTML = `<span><div class="when">${label}</div><div>${tagsFor(p)}</div></span><span style="white-space:nowrap"><span class="amt">+${money(CONFIG.rate)}</span><button class="del" type="button" aria-label="Remove ${label}">Remove</button></span>`;
-    li.querySelector(".del").onclick = () => removeEntry(p);
+    const label = longDate(e.date);
+    const adj = isAdj(e);
+    const amt = adj ? Number(e.amount) || 0 : CONFIG.rate;
+    const detail = adj
+      ? `<span class="tag" style="background:rgba(255,201,60,.22)">Total changed${e.note ? ": " + esc(e.note) : ""}</span>`
+      : tagsFor(e);
+    li.innerHTML = `<span><div class="when">${label}</div><div>${detail}</div></span><span style="white-space:nowrap"><span class="amt${amt < 0 ? " neg" : ""}">${signed(amt)}</span><button class="del" type="button" aria-label="Remove ${label}">Remove</button></span>`;
+    li.querySelector(".del").onclick = () => removeEntry(e);
     ul.appendChild(li);
   });
 }
@@ -513,7 +541,7 @@ async function logPractice() {
   if (!date) return showMsg($("logMsg"), "Pick a date first.", false);
   if (!activities.length) return showMsg($("logMsg"), "Pick at least one thing he worked on.", false);
   if (date > todayStr()) return showMsg($("logMsg"), "That date hasn’t happened yet.", false);
-  if (practices.some(p => p.date === date) &&
+  if (practices.some(p => !isAdj(p) && p.date === date) &&
       !confirm("A practice is already logged for that date. Log another one?")) return;
   sliderBusy = true; slider.classList.add("busy"); sliderText.textContent = "Saving…";
   try {
@@ -524,6 +552,28 @@ async function logPractice() {
   } catch (err) { showMsg($("logMsg"), err instanceof TypeError ? "Couldn’t reach GitHub. Check your connection and try again." : err.message, false); }
   finally { sliderBusy = false; slider.classList.remove("busy"); sliderText.textContent = SLIDE_LABEL; }
 }
+
+$("setTotal").onclick = async () => {
+  const raw = $("newTotal").value.trim();
+  const target = Math.round(Number(raw) * 100) / 100;
+  const note = $("adjNote").value.trim();
+  if (raw === "" || !isFinite(target) || target < 0) return showMsg($("adjMsg"), "Enter the new total as a dollar amount.", false);
+  const current = totalOf(practices);
+  if (target === current) return showMsg($("adjMsg"), `The total is already ${money(current)}.`, false);
+  if (!confirm(`Change the total from ${money(current)} to ${money(target)}?`)) return;
+  const btn = $("setTotal"); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    await saveList(list => {
+      const delta = Math.round((target - totalOf(list)) * 100) / 100;   // figured from the latest saved copy
+      if (delta !== 0) list.push({ type: "adjustment", date: todayStr(), amount: delta, note, logged: new Date().toISOString() });
+      return list;
+    }, `Set total to ${money(target)}${note ? " (" + note + ")" : ""}`);
+    $("newTotal").value = ""; $("adjNote").value = "";
+    showMsg($("adjMsg"), `Total is now ${money(target)}.`, true);
+  } catch (err) {
+    showMsg($("adjMsg"), err instanceof TypeError ? "Couldn’t reach GitHub. Check your connection and try again." : err.message, false);
+  } finally { btn.disabled = false; btn.textContent = "Set new total"; }
+};
 
 /* Slide-to-log: the thumb has to travel almost all the way across, so a tap or bump does nothing */
 const slider = $("slider"), thumb = $("sliderThumb"), sliderFill = $("sliderFill"), sliderText = $("sliderText");
@@ -562,14 +612,18 @@ thumb.addEventListener("keydown", async e => {
 });
 
 async function removeEntry(entry) {
-  if (!confirm(`Remove the practice on ${entry.date}? That takes ${money(CONFIG.rate)} off the total.`)) return;
+  const adj = isAdj(entry);
+  const q = adj
+    ? `Undo the total change from ${entry.date} (${signed(Number(entry.amount) || 0)})?`
+    : `Remove the practice on ${entry.date}? That takes ${money(CONFIG.rate)} off the total.`;
+  if (!confirm(q)) return;
   try {
     await saveList(list => {
       const i = list.findIndex(p => p.date === entry.date && p.logged === entry.logged);
       if (i > -1) list.splice(i, 1);
       return list;
-    }, `Remove practice ${entry.date}`);
-    showMsg($("logMsg"), "Practice removed.", true);
+    }, adj ? `Undo total change ${entry.date}` : `Remove practice ${entry.date}`);
+    showMsg($("logMsg"), adj ? "Total change undone." : "Practice removed.", true);
   } catch (err) { showMsg($("logMsg"), err.message, false); }
 }
 
