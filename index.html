@@ -194,7 +194,7 @@
   <h2>Practice log</h2>
   <ul class="ledger" id="ledger"></ul>
 
-  <section class="admin-wrap">
+  <section class="admin-wrap hidden" id="adminWrap">
     <!-- Locked state -->
     <form id="lockForm" autocomplete="off">
       <div class="row">
@@ -406,7 +406,7 @@ $("lockForm").addEventListener("submit", e => {
 
 $("lockBtn").onclick = () => {
   $("adminPanel").classList.add("hidden");
-  $("lockForm").classList.remove("hidden");
+  if (getToken()) $("adminWrap").classList.add("hidden"); else $("lockForm").classList.remove("hidden");
   document.body.classList.remove("admin");
   $("logMsg").textContent = "";
 };
@@ -452,8 +452,15 @@ document.addEventListener("visibilitychange", () => {
   if (!document.hidden) { load(); $("date").max = todayStr(); }
 });
 
-// A device that already has the token (your phone) skips the code and opens straight to logging.
-if (getToken()) showAdmin();
+// Your phone (has the token) opens straight to logging.
+// Every other device sees no admin area at all, unless the link ends in #setup.
+function decideAdmin() {
+  if (getToken()) { $("adminWrap").classList.remove("hidden"); showAdmin(); }
+  else if (location.hash === "#setup") { $("adminWrap").classList.remove("hidden"); }
+  else { $("adminWrap").classList.add("hidden"); }
+}
+window.addEventListener("hashchange", decideAdmin);
+decideAdmin();
 load();
 </script>
 </body>
