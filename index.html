@@ -78,7 +78,26 @@
 
   /* This month / last month */
   .months { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-  .months > div { background: var(--navy); border-radius: 14px; padding: 12px 14px; }
+  .months > button {
+    background: var(--navy); border-radius: 14px; padding: 12px 14px; text-align: left;
+    border: 2px solid transparent; color: inherit; font: inherit; cursor: pointer;
+  }
+  .months > button[aria-expanded="true"] { border-color: var(--green); }
+  .m-view { color: var(--muted); font-size: .85rem; margin-top: 4px; }
+  .month-detail { margin-top: 10px; background: var(--navy); border-radius: 14px; padding: 14px 16px 6px; }
+  .month-detail h3 { font-family: "Barlow Condensed", sans-serif; font-size: 1.2rem; margin: 0 0 6px; }
+  .md-summary { margin-bottom: 6px; }
+  .tag {
+    display: inline-block; font-size: .8rem; font-weight: 600; padding: 2px 9px; margin: 4px 5px 0 0;
+    border-radius: 999px; background: rgba(36,87,214,.45); color: var(--chalk);
+  }
+  .tag b { color: var(--green); margin-left: 3px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .chip {
+    padding: 9px 14px; border-radius: 999px; border: 1px solid rgba(154,168,199,.45);
+    background: transparent; color: var(--chalk); font: inherit; font-weight: 600; font-size: .95rem; cursor: pointer;
+  }
+  .chip[aria-pressed="true"] { background: var(--green); border-color: var(--green); color: #06301A; }
   .m-name { color: var(--muted); font-weight: 600; font-size: .95rem; }
   .m-count { font-family: "Graduate", Impact, sans-serif; font-size: 2rem; line-height: 1.1; margin-top: 2px; }
   .m-count small { font-family: "Barlow", sans-serif; font-size: .95rem; font-weight: 600; color: var(--chalk); margin-left: 4px; }
@@ -108,6 +127,7 @@
   h2 { font-family: "Barlow Condensed", sans-serif; font-weight: 700; font-size: 1.3rem; margin: 34px 0 8px; }
   .month { color: var(--muted); font-size: .95rem; margin: -4px 0 10px; }
   ul.ledger { list-style: none; margin: 0; padding: 0; max-height: 340px; overflow-y: auto; }
+  ul.ledger li .when { font-weight: 600; }
   ul.ledger li {
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 11px 2px; border-bottom: 1px solid rgba(154,168,199,.18);
@@ -144,6 +164,26 @@
   .setup p { margin: 0 0 10px; font-size: .95rem; }
   .linkish { background: none; border: 0; color: var(--muted); text-decoration: underline; cursor: pointer; padding: 0; font-size: .9rem; }
 
+  /* Slide-to-log */
+  .slider {
+    position: relative; margin-top: 12px; height: 64px; border-radius: 999px;
+    background: var(--ink); border: 2px solid var(--green); overflow: hidden;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .slider-fill { position: absolute; inset: 0 auto 0 0; width: 60px; background: rgba(61,220,132,.22); }
+  .slider-text {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    padding-left: 52px; font-weight: 700; font-size: 1.05rem; color: var(--green); pointer-events: none;
+  }
+  .slider-thumb {
+    position: absolute; top: 4px; left: 4px; width: 52px; height: 52px; border-radius: 50%;
+    background: var(--green); color: #06301A; display: grid; place-items: center;
+    font-family: "Graduate", Impact, sans-serif; font-size: 1.6rem; cursor: grab; touch-action: none;
+  }
+  .slider-thumb:active { cursor: grabbing; }
+  .slider.snap .slider-thumb, .slider.snap .slider-fill { transition: transform .25s ease, width .25s ease; }
+  .slider.busy { opacity: .65; }
+
   @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
   .money.pop { animation: pop .5s ease-out; }
   @media (prefers-reduced-motion: reduce) { .money.pop { animation: none; } }
@@ -164,16 +204,24 @@
   </section>
 
   <section class="months" aria-label="Practices by month">
-    <div>
+    <button type="button" id="thisBox" aria-expanded="false" aria-controls="monthDetail">
       <div class="m-name" id="thisName">This month</div>
       <div class="m-count"><span id="thisCount">0</span><small id="thisWord">practices</small></div>
       <div class="m-amt" id="thisAmt">$0</div>
-    </div>
-    <div>
+      <div class="m-view">Tap to see ›</div>
+    </button>
+    <button type="button" id="lastBox" aria-expanded="false" aria-controls="monthDetail">
       <div class="m-name" id="lastName">Last month</div>
       <div class="m-count"><span id="lastCount">0</span><small id="lastWord">practices</small></div>
       <div class="m-amt" id="lastAmt">$0</div>
-    </div>
+      <div class="m-view">Tap to see ›</div>
+    </button>
+  </section>
+
+  <section class="month-detail hidden" id="monthDetail" aria-live="polite">
+    <h3 id="mdTitle"></h3>
+    <div class="md-summary" id="mdSummary"></div>
+    <ul class="ledger" id="mdList"></ul>
   </section>
 
   <section class="status" id="status">
@@ -210,7 +258,14 @@
       <div class="row" style="margin-top:6px">
         <input type="date" id="date">
       </div>
-      <button class="btn go" id="logBtn" type="button">Log practice (+$20)</button>
+      <div style="font-weight:600; margin-top:14px">What did he work on?</div>
+      <div class="chips" id="chips"></div>
+      <div class="slider" id="slider">
+        <div class="slider-fill" id="sliderFill"></div>
+        <span class="slider-text" id="sliderText">Slide to log practice</span>
+        <div class="slider-thumb" id="sliderThumb" role="slider" tabindex="0"
+             aria-label="Slide right to log practice" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">$</div>
+      </div>
       <div class="msg" id="logMsg" role="status"></div>
 
       <div class="setup hidden" id="setup">
@@ -245,6 +300,12 @@ const $ = id => document.getElementById(id);
 const API = `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${CONFIG.file}`;
 const TOKEN_KEY = "practiceBankToken";
 let practices = [];
+const ACTIVITIES = ["Hitting", "Pitching", "Strength Training", "Catcher Training", "Play Catch", "Fielding", "Running"];
+let openMonth = null;   // "this" | "last" | null
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tagsFor = p => ((p.activities && p.activities.length) ? p.activities : ["Practice"])
+  .map(a => `<span class="tag">${esc(a)}</span>`).join("");
+const longDate = s => toDate(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 let lastShown = null;
 
 const getToken = () => { try { return localStorage.getItem(TOKEN_KEY) || ""; } catch { return ""; } };
@@ -363,12 +424,28 @@ function render() {
   ];
   months.forEach(({ key, d }) => {
     const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-    const n = practices.filter(p => p.date.startsWith(ym)).length;
+    const inMonth = practices.filter(p => p.date.startsWith(ym));
+    const n = inMonth.length;
+    const box = $(key + "Box");
+    box.setAttribute("aria-expanded", openMonth === key ? "true" : "false");
+    box.onclick = () => { openMonth = openMonth === key ? null : key; render(); };
+    if (openMonth === key) {
+      const name = d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+      $("mdTitle").textContent = `${name}: ${n} practice${n === 1 ? "" : "s"}, ${money(n * CONFIG.rate)}`;
+      const counts = {};
+      inMonth.forEach(p => (p.activities || []).forEach(a => counts[a] = (counts[a] || 0) + 1));
+      $("mdSummary").innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1])
+        .map(([a, c]) => `<span class="tag">${esc(a)}<b>×${c}</b></span>`).join("");
+      $("mdList").innerHTML = n
+        ? inMonth.map(p => `<li><span><div class="when">${longDate(p.date)}</div><div>${tagsFor(p)}</div></span><span class="amt">+${money(CONFIG.rate)}</span></li>`).join("")
+        : `<li class="empty">No practices logged this month.</li>`;
+    }
     $(key + "Name").textContent = d.toLocaleDateString("en-US", { month: "long" });
     $(key + "Count").textContent = n;
     $(key + "Word").textContent = n === 1 ? "practice" : "practices";
     $(key + "Amt").textContent = money(n * CONFIG.rate);
   });
+  $("monthDetail").classList.toggle("hidden", !openMonth);
 
   // Ledger
   const ul = $("ledger");
@@ -376,8 +453,8 @@ function render() {
   if (!practices.length) { ul.innerHTML = `<li class="empty">Logged practices show up here.</li>`; return; }
   practices.forEach((p, i) => {
     const li = document.createElement("li");
-    const label = toDate(p.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
-    li.innerHTML = `<span>${label}</span><span><span class="amt">+${money(CONFIG.rate)}</span><button class="del" type="button" aria-label="Remove ${label}">Remove</button></span>`;
+    const label = longDate(p.date);
+    li.innerHTML = `<span><div class="when">${label}</div><div>${tagsFor(p)}</div></span><span style="white-space:nowrap"><span class="amt">+${money(CONFIG.rate)}</span><button class="del" type="button" aria-label="Remove ${label}">Remove</button></span>`;
     li.querySelector(".del").onclick = () => removeEntry(p);
     ul.appendChild(li);
   });
@@ -420,20 +497,69 @@ $("saveToken").onclick = () => {
 };
 $("forgetToken").onclick = () => { setToken(""); $("setup").classList.remove("hidden"); showMsg($("logMsg"), "Token removed from this device.", true); };
 
-$("logBtn").onclick = async () => {
+const chipsEl = $("chips");
+ACTIVITIES.forEach(a => {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "chip"; b.textContent = a; b.setAttribute("aria-pressed", "false");
+  b.onclick = () => b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  chipsEl.appendChild(b);
+});
+const selectedActivities = () => [...chipsEl.querySelectorAll('.chip[aria-pressed="true"]')].map(b => b.textContent);
+const clearChips = () => chipsEl.querySelectorAll(".chip").forEach(b => b.setAttribute("aria-pressed", "false"));
+
+async function logPractice() {
   const date = $("date").value;
+  const activities = selectedActivities();
   if (!date) return showMsg($("logMsg"), "Pick a date first.", false);
+  if (!activities.length) return showMsg($("logMsg"), "Pick at least one thing he worked on.", false);
   if (date > todayStr()) return showMsg($("logMsg"), "That date hasn’t happened yet.", false);
   if (practices.some(p => p.date === date) &&
       !confirm("A practice is already logged for that date. Log another one?")) return;
-  const btn = $("logBtn"); btn.disabled = true; btn.textContent = "Saving…";
+  sliderBusy = true; slider.classList.add("busy"); sliderText.textContent = "Saving…";
   try {
-    await saveList(list => { list.push({ date, logged: new Date().toISOString() }); return list; },
+    await saveList(list => { list.push({ date, activities, logged: new Date().toISOString() }); return list; },
                    `Log practice ${date}`);
+    clearChips();
     showMsg($("logMsg"), `Practice logged for ${toDate(date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. +${money(CONFIG.rate)}`, true);
-  } catch (err) { showMsg($("logMsg"), err.message, false); }
-  finally { btn.disabled = false; btn.textContent = `Log practice (+${money(CONFIG.rate)})`; }
-};
+  } catch (err) { showMsg($("logMsg"), err instanceof TypeError ? "Couldn’t reach GitHub. Check your connection and try again." : err.message, false); }
+  finally { sliderBusy = false; slider.classList.remove("busy"); sliderText.textContent = SLIDE_LABEL; }
+}
+
+/* Slide-to-log: the thumb has to travel almost all the way across, so a tap or bump does nothing */
+const slider = $("slider"), thumb = $("sliderThumb"), sliderFill = $("sliderFill"), sliderText = $("sliderText");
+const SLIDE_LABEL = `Slide to log +${money(CONFIG.rate)}`;
+sliderText.textContent = SLIDE_LABEL;
+let dragging = false, sliderBusy = false, startX = 0, maxX = 0;
+const maxTravel = () => slider.clientWidth - thumb.offsetWidth - 8;
+function setSlide(x) {
+  thumb.style.transform = `translateX(${x}px)`;
+  sliderFill.style.width = (x + 60) + "px";
+  thumb.setAttribute("aria-valuenow", maxX ? Math.round(x / maxX * 100) : 0);
+}
+function resetSlide() {
+  slider.classList.add("snap"); setSlide(0);
+  setTimeout(() => slider.classList.remove("snap"), 260);
+}
+thumb.addEventListener("pointerdown", e => {
+  if (sliderBusy) return;
+  dragging = true; startX = e.clientX; maxX = maxTravel();
+  slider.classList.remove("snap"); thumb.setPointerCapture(e.pointerId);
+});
+thumb.addEventListener("pointermove", e => {
+  if (dragging) setSlide(Math.min(maxX, Math.max(0, e.clientX - startX)));
+});
+thumb.addEventListener("pointerup", async e => {
+  if (!dragging) return;
+  dragging = false;
+  const x = Math.min(maxX, Math.max(0, e.clientX - startX));
+  if (x >= maxX * 0.92) { setSlide(maxX); await logPractice(); }
+  resetSlide();
+});
+thumb.addEventListener("pointercancel", () => { dragging = false; resetSlide(); });
+thumb.addEventListener("keydown", async e => {
+  if (sliderBusy || (e.key !== "ArrowRight" && e.key !== "End")) return;
+  e.preventDefault(); maxX = maxTravel(); setSlide(maxX); await logPractice(); resetSlide();
+});
 
 async function removeEntry(entry) {
   if (!confirm(`Remove the practice on ${entry.date}? That takes ${money(CONFIG.rate)} off the total.`)) return;
