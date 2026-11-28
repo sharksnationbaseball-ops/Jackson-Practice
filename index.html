@@ -308,7 +308,8 @@ const CONFIG = {
   branch: "main",
   file:   "practices.json",
   pin:    "12456",
-  rate:   20                        // dollars per practice
+  rate:   15,                       // dollars per NEW practice
+  oldRate: 20                       // value of practices logged before each one saved its own amount
 };
 /* ================================================================== */
 
@@ -336,7 +337,8 @@ function daysBetween(a, b) { return Math.round((toDate(b) - toDate(a)) / 8640000
 const money = n => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const signed = n => (n < 0 ? "−" : "+") + money(Math.abs(n));
 const isAdj = e => e.type === "adjustment";
-const totalOf = list => list.reduce((s, e) => s + (isAdj(e) ? Number(e.amount) || 0 : CONFIG.rate), 0);
+const valueOf = e => isAdj(e) ? (Number(e.amount) || 0) : (e.value != null ? Number(e.value) : CONFIG.oldRate);
+const totalOf = list => list.reduce((s, e) => s + valueOf(e), 0);
 
 /* ---------- Load / save via GitHub ---------- */
 async function fetchRemote(useToken) {
@@ -417,7 +419,7 @@ function render() {
   lastShown = total;
 
   $("sub").innerHTML = P.length
-    ? `<strong>${P.length}</strong> practice${P.length === 1 ? "" : "s"} × ${money(CONFIG.rate)}` +
+    ? `<strong>${P.length}</strong> practice${P.length === 1 ? "" : "s"}, ${money(totalOf(P))} earned` +
       (A.length && adjSum ? `, ${signed(adjSum)} used or adjusted` : "")
     : (A.length ? `Adjusted ${signed(adjSum)}` : `Every practice adds ${money(CONFIG.rate)}`);
 
@@ -454,19 +456,19 @@ function render() {
     box.onclick = () => { openMonth = openMonth === key ? null : key; render(); };
     if (openMonth === key) {
       const name = d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
-      $("mdTitle").textContent = `${name}: ${n} practice${n === 1 ? "" : "s"}, ${money(n * CONFIG.rate)}`;
+      $("mdTitle").textContent = `${name}: ${n} practice${n === 1 ? "" : "s"}, ${money(totalOf(inMonth))}`;
       const counts = {};
       inMonth.forEach(p => (p.activities || []).forEach(a => counts[a] = (counts[a] || 0) + 1));
       $("mdSummary").innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1])
         .map(([a, c]) => `<span class="tag">${esc(a)}<b>×${c}</b></span>`).join("");
       $("mdList").innerHTML = n
-        ? inMonth.map(p => `<li><span><div class="when">${longDate(p.date)}</div><div>${tagsFor(p)}</div></span><span class="amt">+${money(CONFIG.rate)}</span></li>`).join("")
+        ? inMonth.map(p => `<li><span><div class="when">${longDate(p.date)}</div><div>${tagsFor(p)}</div></span><span class="amt">${signed(valueOf(p))}</span></li>`).join("")
         : `<li class="empty">No practices logged this month.</li>`;
     }
     $(key + "Name").textContent = d.toLocaleDateString("en-US", { month: "long" });
     $(key + "Count").textContent = n;
     $(key + "Word").textContent = n === 1 ? "practice" : "practices";
-    $(key + "Amt").textContent = money(n * CONFIG.rate);
+    $(key + "Amt").textContent = money(totalOf(inMonth));
   });
   $("monthDetail").classList.toggle("hidden", !openMonth);
 
@@ -478,7 +480,7 @@ function render() {
     const li = document.createElement("li");
     const label = longDate(e.date);
     const adj = isAdj(e);
-    const amt = adj ? Number(e.amount) || 0 : CONFIG.rate;
+    const amt = valueOf(e);
     const detail = adj
       ? `<span class="tag" style="background:rgba(255,201,60,.22)">Total changed${e.note ? ": " + esc(e.note) : ""}</span>`
       : tagsFor(e);
@@ -545,7 +547,7 @@ async function logPractice() {
       !confirm("A practice is already logged for that date. Log another one?")) return;
   sliderBusy = true; slider.classList.add("busy"); sliderText.textContent = "Saving…";
   try {
-    await saveList(list => { list.push({ date, activities, logged: new Date().toISOString() }); return list; },
+    await saveList(list => { list.push({ date, activities, value: CONFIG.rate, logged: new Date().toISOString() }); return list; },
                    `Log practice ${date}`);
     clearChips();
     showMsg($("logMsg"), `Practice logged for ${toDate(date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}. +${money(CONFIG.rate)}`, true);
@@ -615,7 +617,7 @@ async function removeEntry(entry) {
   const adj = isAdj(entry);
   const q = adj
     ? `Undo the total change from ${entry.date} (${signed(Number(entry.amount) || 0)})?`
-    : `Remove the practice on ${entry.date}? That takes ${money(CONFIG.rate)} off the total.`;
+    : `Remove the practice on ${entry.date}? That takes ${money(valueOf(entry))} off the total.`;
   if (!confirm(q)) return;
   try {
     await saveList(list => {
