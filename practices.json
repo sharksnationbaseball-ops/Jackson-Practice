@@ -6,5 +6,12 @@
     ],
     "value": 15,
     "logged": "2026-11-28T20:53:55.821Z"
+  },
+  {
+    "type": "adjustment",
+    "date": "2026-11-28",
+    "amount": 5,
+    "note": "Previous workout",
+    "logged": "2026-11-28T20:54:17.065Z"
   }
 ]
