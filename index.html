@@ -110,6 +110,17 @@
   .m-count small { font-family: "Barlow", sans-serif; font-size: .95rem; font-weight: 600; color: var(--chalk); margin-left: 4px; }
   .m-amt { color: var(--green); font-weight: 700; }
 
+  /* Streaks */
+  .streaks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .streaks > div {
+    border-radius: 14px; padding: 12px 14px; background: var(--navy);
+    border-top: 4px solid var(--accent);
+  }
+  .streaks .s-name { font-weight: 600; font-size: .95rem; color: var(--muted); }
+  .streaks .s-num { font-family: "Graduate", Impact, sans-serif; font-size: 2.2rem; line-height: 1.1; color: var(--accent); }
+  .streaks .s-num small { font-family: "Barlow", sans-serif; font-size: .95rem; font-weight: 600; color: var(--chalk); margin-left: 4px; }
+  .streaks .s-note { font-size: .85rem; color: var(--muted); margin-top: 2px; }
+
   /* Status */
   .status {
     display: grid; grid-template-columns: 96px 1fr; gap: 16px; align-items: center;
@@ -210,6 +221,19 @@
     <div class="note">Practice money can be used for any baseball equipment.</div>
   </section>
 
+  <section class="streaks" aria-label="Practice streaks">
+    <div style="--accent: var(--yellow)">
+      <div class="s-name">🔥 Current streak</div>
+      <div class="s-num"><span id="curStreak">0</span><small id="curWord">days</small></div>
+      <div class="s-note" id="curNote"></div>
+    </div>
+    <div style="--accent: var(--teal)">
+      <div class="s-name">🏆 Best streak</div>
+      <div class="s-num"><span id="bestStreak">0</span><small id="bestWord">days</small></div>
+      <div class="s-note" id="bestNote"></div>
+    </div>
+  </section>
+
   <section class="months" aria-label="Practices by month">
     <button type="button" id="thisBox" aria-expanded="false" aria-controls="monthDetail">
       <div class="m-name" id="thisName">This month</div>
@@ -276,6 +300,18 @@
       <div class="msg" id="logMsg" role="status"></div>
 
       <div class="adjust">
+        <div style="font-weight:600">Lesson or team practice</div>
+        <p class="hint">Counts toward his streak but doesn’t add money. Future dates are fine; they count once the day arrives. If he also works out on his own that day, log that with the slider above to earn the money.</p>
+        <div class="row"><input type="date" id="trainDate" aria-label="Training date"></div>
+        <div class="chips" id="trainKinds">
+          <button type="button" class="chip" aria-pressed="true">Lesson</button>
+          <button type="button" class="chip" aria-pressed="false">Team practice</button>
+        </div>
+        <button class="btn" id="addTrain" type="button" style="margin-top:10px; width:100%">Add training day</button>
+        <div class="msg" id="trainMsg" role="status"></div>
+      </div>
+
+      <div class="adjust">
         <div style="font-weight:600">Change the total</div>
         <p class="hint">For money that’s been spent, or to fix a mistake. Logged practices stay in the log.</p>
         <div class="row"><input type="number" id="newTotal" inputmode="decimal" min="0" step="0.01" placeholder="New total in dollars, e.g. 40" aria-label="New total"></div>
@@ -337,8 +373,14 @@ function daysBetween(a, b) { return Math.round((toDate(b) - toDate(a)) / 8640000
 const money = n => (n < 0 ? "−$" : "$") + Math.abs(n).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const signed = n => (n < 0 ? "−" : "+") + money(Math.abs(n));
 const isAdj = e => e.type === "adjustment";
-const valueOf = e => isAdj(e) ? (Number(e.amount) || 0) : (e.value != null ? Number(e.value) : CONFIG.oldRate);
+const isTrain = e => e.type === "training";          // lesson or team practice: streak day, no money
+const valueOf = e => isTrain(e) ? 0 : isAdj(e) ? (Number(e.amount) || 0) : (e.value != null ? Number(e.value) : CONFIG.oldRate);
 const totalOf = list => list.reduce((s, e) => s + valueOf(e), 0);
+const trainTag = e => `<span class="tag" style="background:rgba(31,181,196,.3)">${esc(e.kind || "Team practice")}</span>` +
+  (e.date > todayStr() ? `<span class="tag" style="background:transparent;border:1px solid rgba(154,168,199,.4)">Upcoming</span>` : "");
+const rowHTML = e => isTrain(e)
+  ? `<li><span><div class="when">${longDate(e.date)}</div><div>${trainTag(e)}</div></span><span class="amt" style="color:var(--teal)">Streak day</span></li>`
+  : `<li><span><div class="when">${longDate(e.date)}</div><div>${tagsFor(e)}</div></span><span class="amt">${signed(valueOf(e))}</span></li>`;
 
 /* ---------- Load / save via GitHub ---------- */
 async function fetchRemote(useToken) {
@@ -408,7 +450,8 @@ function drawFace(kind) {
 
 function render() {
   practices.sort((a, b) => b.date.localeCompare(a.date) || (b.logged || "").localeCompare(a.logged || ""));
-  const P = practices.filter(e => !isAdj(e));          // workouts only
+  const P = practices.filter(e => !isAdj(e) && !isTrain(e));   // own workouts (earn money)
+  const T = practices.filter(isTrain);                          // lessons / team practices (streak only)
   const A = practices.filter(isAdj);                   // manual total changes
   const total = totalOf(practices);
   const adjSum = totalOf(A);
@@ -441,6 +484,37 @@ function render() {
                 "It’s been a while. Go earn it.";
   }
 
+  // Streaks: back-to-back days with at least one practice
+  const days = [...new Set([...P, ...T].map(p => p.date).filter(d => d <= todayStr()))].sort();   // oldest first
+  let best = 0, bestEnd = null, run = 0;
+  days.forEach((d, i) => {
+    run = (i > 0 && daysBetween(days[i - 1], d) === 1) ? run + 1 : 1;
+    if (run >= best) { best = run; bestEnd = d; }
+  });
+  // Current streak is still alive if he practiced today or yesterday (today isn't over yet)
+  let cur = 0;
+  if (days.length && daysBetween(days[days.length - 1], todayStr()) <= 1) {
+    cur = 1;
+    for (let i = days.length - 1; i > 0 && daysBetween(days[i - 1], days[i]) === 1; i--) cur++;
+  }
+  const dayWord = n => n === 1 ? "day" : "days";
+  $("curStreak").textContent = cur;  $("curWord").textContent = dayWord(cur);
+  $("bestStreak").textContent = best; $("bestWord").textContent = dayWord(best);
+  const practicedToday = days.length && days[days.length - 1] === todayStr();
+  // Best streak before the current one, to tell a new record from a tie
+  let prior = 0; run = 0;
+  days.slice(0, days.length - cur).forEach((d, i, arr) => {
+    run = (i > 0 && daysBetween(arr[i - 1], d) === 1) ? run + 1 : 1; prior = Math.max(prior, run);
+  });
+  $("curNote").textContent =
+    !cur ? "Practice today to start one." :
+    !practicedToday ? "Practice today to keep it alive." :
+    (cur > prior && cur > 1) ? "Personal best!" :
+    (cur === prior && cur > 1) ? "Tied your best!" : "Keep it going tomorrow.";
+  $("bestNote").textContent = !best ? "" :
+    (cur === best) ? "Happening right now" :
+    "Ended " + toDate(bestEnd).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
   // This month and last month (practices earned)
   const now = new Date();
   const months = [
@@ -459,10 +533,13 @@ function render() {
       $("mdTitle").textContent = `${name}: ${n} practice${n === 1 ? "" : "s"}, ${money(totalOf(inMonth))}`;
       const counts = {};
       inMonth.forEach(p => (p.activities || []).forEach(a => counts[a] = (counts[a] || 0) + 1));
+      const trainMonth = T.filter(t => t.date.startsWith(ym));
+      trainMonth.forEach(t => { const k = t.kind || "Team practice"; counts[k] = (counts[k] || 0) + 1; });
+      const monthRows = [...inMonth, ...trainMonth].sort((a, b) => b.date.localeCompare(a.date));
       $("mdSummary").innerHTML = Object.entries(counts).sort((a, b) => b[1] - a[1])
         .map(([a, c]) => `<span class="tag">${esc(a)}<b>×${c}</b></span>`).join("");
-      $("mdList").innerHTML = n
-        ? inMonth.map(p => `<li><span><div class="when">${longDate(p.date)}</div><div>${tagsFor(p)}</div></span><span class="amt">${signed(valueOf(p))}</span></li>`).join("")
+      $("mdList").innerHTML = monthRows.length
+        ? monthRows.map(rowHTML).join("")
         : `<li class="empty">No practices logged this month.</li>`;
     }
     $(key + "Name").textContent = d.toLocaleDateString("en-US", { month: "long" });
@@ -481,10 +558,14 @@ function render() {
     const label = longDate(e.date);
     const adj = isAdj(e);
     const amt = valueOf(e);
+    const train = isTrain(e);
     const detail = adj
       ? `<span class="tag" style="background:rgba(255,201,60,.22)">Total changed${e.note ? ": " + esc(e.note) : ""}</span>`
-      : tagsFor(e);
-    li.innerHTML = `<span><div class="when">${label}</div><div>${detail}</div></span><span style="white-space:nowrap"><span class="amt${amt < 0 ? " neg" : ""}">${signed(amt)}</span><button class="del" type="button" aria-label="Remove ${label}">Remove</button></span>`;
+      : train ? trainTag(e) : tagsFor(e);
+    const amtHTML = train
+      ? `<span class="amt" style="color:var(--teal)">Streak day</span>`
+      : `<span class="amt${amt < 0 ? " neg" : ""}">${signed(amt)}</span>`;
+    li.innerHTML = `<span><div class="when">${label}</div><div>${detail}</div></span><span style="white-space:nowrap">${amtHTML}<button class="del" type="button" aria-label="Remove ${label}">Remove</button></span>`;
     li.querySelector(".del").onclick = () => removeEntry(e);
     ul.appendChild(li);
   });
@@ -543,7 +624,7 @@ async function logPractice() {
   if (!date) return showMsg($("logMsg"), "Pick a date first.", false);
   if (!activities.length) return showMsg($("logMsg"), "Pick at least one thing he worked on.", false);
   if (date > todayStr()) return showMsg($("logMsg"), "That date hasn’t happened yet.", false);
-  if (practices.some(p => !isAdj(p) && p.date === date) &&
+  if (practices.some(p => !isAdj(p) && !isTrain(p) && p.date === date) &&
       !confirm("A practice is already logged for that date. Log another one?")) return;
   sliderBusy = true; slider.classList.add("busy"); sliderText.textContent = "Saving…";
   try {
@@ -554,6 +635,25 @@ async function logPractice() {
   } catch (err) { showMsg($("logMsg"), err instanceof TypeError ? "Couldn’t reach GitHub. Check your connection and try again." : err.message, false); }
   finally { sliderBusy = false; slider.classList.remove("busy"); sliderText.textContent = SLIDE_LABEL; }
 }
+
+const trainKindBtns = [...$("trainKinds").querySelectorAll(".chip")];
+trainKindBtns.forEach(b => b.onclick = () => trainKindBtns.forEach(x => x.setAttribute("aria-pressed", x === b ? "true" : "false")));
+$("trainDate").value = todayStr();
+$("addTrain").onclick = async () => {
+  const date = $("trainDate").value;
+  const kind = (trainKindBtns.find(b => b.getAttribute("aria-pressed") === "true") || trainKindBtns[0]).textContent;
+  if (!date) return showMsg($("trainMsg"), "Pick a date first.", false);
+  if (practices.some(e => isTrain(e) && e.date === date))
+    return showMsg($("trainMsg"), "That date already has a lesson or team practice.", false);
+  const btn = $("addTrain"); btn.disabled = true; btn.textContent = "Saving…";
+  try {
+    await saveList(list => { list.push({ type: "training", kind, date, logged: new Date().toISOString() }); return list; },
+                   `Add ${kind} ${date}`);
+    showMsg($("trainMsg"), `${kind} added for ${toDate(date).toLocaleDateString("en-US", { month: "short", day: "numeric" })}.`, true);
+  } catch (err) {
+    showMsg($("trainMsg"), err instanceof TypeError ? "Couldn’t reach GitHub. Check your connection and try again." : err.message, false);
+  } finally { btn.disabled = false; btn.textContent = "Add training day"; }
+};
 
 $("setTotal").onclick = async () => {
   const raw = $("newTotal").value.trim();
@@ -615,7 +715,10 @@ thumb.addEventListener("keydown", async e => {
 
 async function removeEntry(entry) {
   const adj = isAdj(entry);
-  const q = adj
+  const train = isTrain(entry);
+  const q = train
+    ? `Remove the ${entry.kind || "team practice"} on ${entry.date}? It will no longer count toward his streak.`
+    : adj
     ? `Undo the total change from ${entry.date} (${signed(Number(entry.amount) || 0)})?`
     : `Remove the practice on ${entry.date}? That takes ${money(valueOf(entry))} off the total.`;
   if (!confirm(q)) return;
@@ -624,8 +727,8 @@ async function removeEntry(entry) {
       const i = list.findIndex(p => p.date === entry.date && p.logged === entry.logged);
       if (i > -1) list.splice(i, 1);
       return list;
-    }, adj ? `Undo total change ${entry.date}` : `Remove practice ${entry.date}`);
-    showMsg($("logMsg"), adj ? "Total change undone." : "Practice removed.", true);
+    }, train ? `Remove ${entry.kind} ${entry.date}` : adj ? `Undo total change ${entry.date}` : `Remove practice ${entry.date}`);
+    showMsg($("logMsg"), train ? "Training day removed." : adj ? "Total change undone." : "Practice removed.", true);
   } catch (err) { showMsg($("logMsg"), err.message, false); }
 }
 
