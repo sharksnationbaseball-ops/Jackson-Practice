@@ -13,11 +13,5 @@
     "amount": 5,
     "note": "Previous workout",
     "logged": "2026-11-28T20:54:17.065Z"
-  },
-  {
-    "type": "training",
-    "kind": "Lesson",
-    "date": "2026-11-28",
-    "logged": "2026-11-29T03:29:03.879Z"
   }
 ]
