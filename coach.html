@@ -111,10 +111,10 @@
   <p class="page-sub">Training accountability</p>
 
   <section class="hero" aria-live="polite">
-    <div class="label">Individual workouts, last 7 days</div>
-    <div class="big" id="solo7">–</div>
+    <div class="label">Total workouts, last 7 days</div>
+    <div class="big" id="total7">–</div>
     <div class="range" id="range"></div>
-    <div class="total"><strong id="total7">–</strong> <span id="total7Text">total trainings</span></div>
+    <div class="total"><strong id="solo7">–</strong> <span id="solo7Text">individual</span>, <strong id="team7">–</strong> <span id="team7Text">lessons/team practices</span></div>
   </section>
 
   <div class="week" id="week" aria-label="Last 7 days"></div>
@@ -140,7 +140,7 @@
     <svg id="face" viewBox="0 0 100 100" aria-hidden="true"></svg>
     <div>
       <div class="days" id="days">–</div>
-      <div class="days-label" id="daysLabel">days since last individual workout</div>
+      <div class="days-label" id="daysLabel">days since last workout</div>
     </div>
   </section>
 
@@ -239,7 +239,9 @@ function render() {
   $("solo7").textContent = solo7;
   $("range").textContent = `${shortDate(start)} – ${shortDate(today)}`;
   $("total7").textContent = solo7 + team7;
-  $("total7Text").textContent = `total trainings, including ${team7} lesson${team7 === 1 ? "" : "s"}/team practice${team7 === 1 ? "" : "s"}`;
+  $("team7").textContent = team7;
+  $("solo7Text").textContent = "individual";
+  $("team7Text").textContent = team7 === 1 ? "lesson/team practice" : "lessons/team practices";
 
   const week = $("week"); week.innerHTML = "";
   for (let i = 6; i >= 0; i--) {
@@ -269,13 +271,13 @@ function render() {
   $("curNote").textContent = !cur ? "No active streak" : trainedToday ? "Trained today" : "Trained yesterday";
   $("bestNote").textContent = !best ? "" : cur === best ? "Happening right now" : "Ended " + shortDate(bestEnd);
 
-  // Days since last individual workout
-  if (!solo.length) { drawFace(null); $("days").textContent = "–"; $("daysLabel").textContent = "No individual workouts logged yet"; }
+  // Days since last workout of any kind
+  if (!done.length) { drawFace(null); $("days").textContent = "–"; $("daysLabel").textContent = "No workouts logged yet"; }
   else {
-    const d = Math.max(0, daysBetween(solo[0].date, today));
+    const d = Math.max(0, daysBetween(done[0].date, today));
     drawFace(d <= 2 ? "happy" : d <= 4 ? "neutral" : "sad");
     $("days").textContent = d;
-    $("daysLabel").textContent = `${d === 1 ? "day" : "days"} since last individual workout`;
+    $("daysLabel").textContent = `${d === 1 ? "day" : "days"} since last workout`;
   }
 
   // This month / last month

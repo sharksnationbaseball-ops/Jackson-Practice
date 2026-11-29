@@ -466,14 +466,15 @@ function render() {
       (A.length && adjSum ? `, ${signed(adjSum)} used or adjusted` : "")
     : (A.length ? `Adjusted ${signed(adjSum)}` : `Every practice adds ${money(CONFIG.rate)}`);
 
-  // Days since last workout
-  if (!P.length) {
+  // Days since last workout: individual OR lesson/team practice that has already happened
+  const lastAny = [...P, ...T].map(e => e.date).filter(d => d <= todayStr()).sort().pop();
+  if (!lastAny) {
     drawFace(null);
     $("days").textContent = "–";
     $("daysLabel").textContent = "No practices logged yet";
     $("nudge").textContent = "First one’s worth " + money(CONFIG.rate) + ".";
   } else {
-    const d = Math.max(0, daysBetween(P[0].date, todayStr()));
+    const d = Math.max(0, daysBetween(lastAny, todayStr()));
     drawFace(d <= 2 ? "happy" : d <= 4 ? "neutral" : "sad");
     $("days").textContent = d;
     $("daysLabel").textContent = d === 1 ? "day since last workout" : "days since last workout";
