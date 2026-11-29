@@ -30,7 +30,7 @@ jobs:
           topic = os.environ["NTFY_TOPIC"]
           today = datetime.now(ZoneInfo("America/Chicago")).date()
           entries = json.load(open("practices.json"))
-          workouts = [e for e in entries if e.get("type") not in ("adjustment", "training")]
+          workouts = [e for e in entries if e.get("type") != "adjustment" and date.fromisoformat(e["date"]) <= today]   # individual or lesson/team practice
 
           def send(title, msg, tags, priority="default"):
               req = urllib.request.Request(
@@ -60,3 +60,4 @@ jobs:
           else:
               print("On track, no notification.")
           PY
+          
