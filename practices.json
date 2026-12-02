@@ -27,5 +27,14 @@
     ],
     "value": 15,
     "logged": "2026-12-01T00:02:03.148Z"
+  },
+  {
+    "date": "2026-12-01",
+    "activities": [
+      "Strength Training",
+      "Catcher Training"
+    ],
+    "value": 15,
+    "logged": "2026-12-02T01:30:34.731Z"
   }
 ]
