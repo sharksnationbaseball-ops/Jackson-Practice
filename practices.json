@@ -36,5 +36,13 @@
     ],
     "value": 15,
     "logged": "2026-12-02T01:30:34.731Z"
+  },
+  {
+    "date": "2026-12-02",
+    "activities": [
+      "Strength Training"
+    ],
+    "value": 15,
+    "logged": "2026-12-03T03:00:11.773Z"
   }
 ]
