@@ -44,5 +44,14 @@
     ],
     "value": 15,
     "logged": "2026-12-03T03:00:11.773Z"
+  },
+  {
+    "date": "2026-12-03",
+    "activities": [
+      "Hitting",
+      "Pitching"
+    ],
+    "value": 15,
+    "logged": "2026-12-04T01:04:08.975Z"
   }
 ]
