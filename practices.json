@@ -75,5 +75,11 @@
     "kind": "Lesson",
     "date": "2026-12-10",
     "logged": "2026-12-11T16:00:58.177Z"
+  },
+  {
+    "type": "training",
+    "kind": "Team practice",
+    "date": "2026-12-11",
+    "logged": "2026-12-12T01:32:43.369Z"
   }
 ]
