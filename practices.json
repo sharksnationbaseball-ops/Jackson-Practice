@@ -87,5 +87,13 @@
     "kind": "Lesson",
     "date": "2026-12-13",
     "logged": "2026-12-14T06:11:38.354Z"
+  },
+  {
+    "date": "2026-12-15",
+    "activities": [
+      "Strength Training"
+    ],
+    "value": 15,
+    "logged": "2026-12-16T22:23:49.691Z"
   }
 ]
